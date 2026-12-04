@@ -7,6 +7,8 @@ import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { PodControls } from "./pod-controls";
 
+export const metadata = { title: "Leaderboard" };
+
 function monthLabel(d: Date) {
   return d.toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "America/Denver" });
 }
@@ -18,7 +20,7 @@ export default async function LeaderboardPage() {
 
   await ensureMajorPods();
   const [{ since, pods }, allPods, [fresh]] = await Promise.all([
-    monthlyLeaderboard(),
+    monthlyLeaderboard(me.email),
     listPods(),
     db.select({ podId: users.podId }).from(users).where(eq(users.id, me.id)),
   ]);

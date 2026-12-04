@@ -18,7 +18,7 @@ const PUBLIC_PAGES = [
 ];
 
 for (const path of PUBLIC_PAGES) {
-  test(`WCAG 2.1 AA: ${path}`, async ({ page }) => {
+  test(`WCAG 2.1 AA: ${path} @public`, async ({ page }) => {
     await page.goto(path, { waitUntil: "networkidle" });
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
@@ -30,5 +30,20 @@ for (const path of PUBLIC_PAGES) {
       targets: v.nodes.map((n) => n.target.join(" ")).slice(0, 5),
     }));
     expect(summary, JSON.stringify(summary, null, 2)).toEqual([]);
+  });
+}
+
+// WCAG 2.4.2: every page names itself, not just the product.
+const TITLED_PAGES: [string, string][] = [
+  ["/login", "Sign in · ICAN"],
+  ["/signup", "Create account · ICAN"],
+  ["/forgot-password", "Forgot password · ICAN"],
+  ["/accessibility", "Accessibility · ICAN"],
+  ["/privacy", "Privacy Notice · ICAN"],
+];
+for (const [path, title] of TITLED_PAGES) {
+  test(`WCAG 2.4.2 page title: ${path} @public`, async ({ page }) => {
+    await page.goto(path);
+    await expect(page).toHaveTitle(title);
   });
 }

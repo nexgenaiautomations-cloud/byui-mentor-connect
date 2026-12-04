@@ -4,6 +4,9 @@ import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db/client";
 import { auditEvents, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/session";
+import { adminScopeFor, auditEventInScope } from "@/lib/admin-scope";
+
+export const metadata = { title: "Audit log" };
 
 const SEVERITY_TONE: Record<string, string> = {
   info: "bg-slate-100 text-slate-700",
@@ -25,6 +28,7 @@ export default async function AdminAuditPage({
   const me = await getCurrentUser();
   if (!me) redirect("/login");
   if (!me.isAdmin) redirect("/dashboard");
+  const scope = adminScopeFor(me)!;
 
   const params = await searchParams;
   const filterType = params.eventType?.trim() || null;
@@ -73,7 +77,7 @@ export default async function AdminAuditPage({
     .from(auditEvents)
     .leftJoin(actor, eq(actor.id, auditEvents.actorUserId))
     .leftJoin(target, eq(target.id, auditEvents.targetUserId))
-    .where(conds.length ? and(...conds) : undefined)
+    .where(and(auditEventInScope(auditEvents.actorUserId, auditEvents.targetUserId, scope), ...conds))
     .orderBy(desc(auditEvents.createdAt))
     .limit(DEFAULT_LIMIT);
 
@@ -133,7 +137,7 @@ export default async function AdminAuditPage({
         </a>
       </form>
 
-      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-soft">
+      <div tabIndex={0} role="region" aria-label="Audit log table" className="focus:outline-none focus-visible:ring-2 focus-visible:ring-plum-500 overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-soft">
         <table className="min-w-full divide-y divide-slate-200 text-sm">
           <thead className="bg-slate-50 text-left">
             <tr>

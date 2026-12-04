@@ -13,6 +13,9 @@ import { InstallButton } from "@/components/install-button";
 import { listAchievementsForStudent } from "@/lib/achievements";
 import { TrophyBadge } from "@/components/trophy-badge";
 import { missingProfileFields } from "@/lib/profile-completeness";
+import { NotificationPreferences } from "./notification-preferences";
+
+export const metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   const user = await getCurrentUser();
@@ -83,6 +86,7 @@ export default async function SettingsPage() {
             minorOptions={[...MINOR_OPTIONS]}
             graduationOptions={[...GRADUATION_OPTIONS]}
             showCareerChats
+            alwaysShowName
           />
         </div>
       </section>
@@ -109,7 +113,7 @@ export default async function SettingsPage() {
             </Link>
           </div>
           {achievements.length > 0 && (
-            <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+            <div tabIndex={0} role="region" aria-label="Recent achievements" className="focus:outline-none focus-visible:ring-2 focus-visible:ring-plum-500 mt-3 flex gap-2 overflow-x-auto pb-1">
               {achievements.slice(0, 8).map((a) => (
                 <div
                   key={a.key}
@@ -138,6 +142,17 @@ export default async function SettingsPage() {
           )}
         </section>
       )}
+
+      {/* Email reminders (docs/specs/accountability-upgrade.md §3) */}
+      <section className="card" id="notifications">
+        <h2 className="font-display text-lg font-bold text-brand-dark">
+          Email reminders
+        </h2>
+        <p className="mt-1 text-sm text-slate-600">
+          Choose which mentorship reminders ICAN emails you. Account and security emails always send.
+        </p>
+        <NotificationPreferences />
+      </section>
 
       {/* PWA install */}
       <section className="card">

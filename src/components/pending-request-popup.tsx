@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useClientValue, useHydrated } from "@/lib/use-client-value";
 
+import { useDialogFocus } from "@/lib/use-dialog-focus";
 export type PendingRequest = {
   id: string;
   menteeName: string | null;
@@ -17,13 +19,12 @@ export type PendingRequest = {
 
 const DISMISS_KEY = "pending-popup-dismissed-ids";
 
-function readDismissed(): Set<string> {
-  if (typeof window === "undefined") return new Set();
+// Raw string so it's a stable snapshot for useSyncExternalStore.
+function readDismissedRaw(): string {
   try {
-    const raw = sessionStorage.getItem(DISMISS_KEY);
-    return new Set<string>(raw ? JSON.parse(raw) : []);
+    return sessionStorage.getItem(DISMISS_KEY) ?? "[]";
   } catch {
-    return new Set();
+    return "[]";
   }
 }
 
@@ -41,14 +42,22 @@ export function PendingRequestPopup({ requests }: { requests: PendingRequest[] }
   const [index, setIndex] = useState(0);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<null | "accepted" | "declined" | "error">(null);
-  const [hydrated, setHydrated] = useState(false);
-  const [dismissed, setDismissed] = useState<Set<string>>(new Set());
+  const hydrated = useHydrated();
+  // Dismissals persist for the browser session (sessionStorage) plus any
+  // made on this page view.
+  const storedDismissed = useClientValue(readDismissedRaw, "[]");
+  const [localDismissed, setLocalDismissed] = useState<Set<string>>(new Set());
+  const dismissed = useMemo(() => {
+    const out = new Set(localDismissed);
+    try {
+      for (const id of JSON.parse(storedDismissed) as string[]) out.add(id);
+    } catch {
+      // ignore malformed storage
+    }
+    return out;
+  }, [storedDismissed, localDismissed]);
   const [confirmingDecline, setConfirmingDecline] = useState(false);
 
-  useEffect(() => {
-    setDismissed(readDismissed());
-    setHydrated(true);
-  }, []);
 
   // Lock body scroll while open. Skip on small screens where the popup is
   // already full-bleed and scrolling the underlying page isn't needed.
@@ -63,6 +72,13 @@ export function PendingRequestPopup({ requests }: { requests: PendingRequest[] }
     };
   }, [hydrated, dismissed, requests]);
 
+  const isOpen = hydrated && requests.some((r) => !dismissed.has(r.id));
+  // Focus in, Tab trapped, focus restored. Escape = "decide later" (dismissed
+  // for this session), unless an accept/decline is in flight.
+  const dialogFocusRef = useDialogFocus(isOpen, () => {
+    if (!busy) dismissCurrent();
+  });
+
   if (!hydrated) return null;
 
   const queue = requests.filter((r) => !dismissed.has(r.id));
@@ -72,7 +88,7 @@ export function PendingRequestPopup({ requests }: { requests: PendingRequest[] }
   function dismissCurrent() {
     const next = new Set(dismissed);
     next.add(current.id);
-    setDismissed(next);
+    setLocalDismissed(next);
     writeDismissed(next);
     setResult(null);
     setConfirmingDecline(false);
@@ -117,6 +133,7 @@ export function PendingRequestPopup({ requests }: { requests: PendingRequest[] }
         className="absolute inset-0 bg-brand-dark/70 backdrop-blur-sm"
       />
       <div
+        ref={dialogFocusRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="pending-popup-title"
@@ -158,7 +175,7 @@ export function PendingRequestPopup({ requests }: { requests: PendingRequest[] }
 
         {result === "accepted" ? (
           <div className="mt-5 flex flex-col items-stretch gap-2">
-            <div className="rounded-lg bg-emerald-50 px-3 py-2 text-center text-sm font-semibold text-emerald-800 ring-1 ring-emerald-200">
+            <div role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-center text-sm font-semibold text-emerald-800 ring-1 ring-emerald-200">
               ✓ Accepted — match created.
             </div>
             <Link
@@ -169,7 +186,7 @@ export function PendingRequestPopup({ requests }: { requests: PendingRequest[] }
             </Link>
           </div>
         ) : result === "declined" ? (
-          <div className="mt-5 rounded-lg bg-slate-100 px-3 py-2 text-center text-sm font-semibold text-slate-600">
+          <div role="status" className="mt-5 rounded-lg bg-slate-100 px-3 py-2 text-center text-sm font-semibold text-slate-600">
             Declined.
           </div>
         ) : confirmingDecline ? (
@@ -182,7 +199,7 @@ export function PendingRequestPopup({ requests }: { requests: PendingRequest[] }
             </p>
             <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               {result === "error" && (
-                <span className="self-center text-xs font-semibold text-rose-600">Try again</span>
+                <span role="alert" className="self-center text-xs font-semibold text-rose-700">That didn&apos;t work. Try again.</span>
               )}
               <button
                 type="button"
@@ -205,7 +222,7 @@ export function PendingRequestPopup({ requests }: { requests: PendingRequest[] }
         ) : (
           <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             {result === "error" && (
-              <span className="self-center text-xs font-semibold text-rose-600">Try again</span>
+              <span role="alert" className="self-center text-xs font-semibold text-rose-700">That didn&apos;t work. Try again.</span>
             )}
             <button
               type="button"
